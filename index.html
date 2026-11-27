@@ -1,0 +1,429 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AnhWorld — neon city</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  @font-face { font-family:"Ithaca"; src:url("fonts/Ithaca.ttf") format("truetype"); font-display:swap; }
+  :root { --bg:#04040c; --panel:#120a2ad9; --ink:#eaf6ff; --accent:#19e0ff; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--ink);
+    font-family:"Ithaca","Courier New",monospace; }
+  #stage { position:relative; width:100vw; height:100vh; overflow:hidden;
+    display:flex; align-items:center; justify-content:center; }
+  #game {
+    image-rendering:pixelated; image-rendering:crisp-edges;
+    width:min(32vw,57vh); height:auto; display:block;
+    background:#070d12; box-shadow:0 0 0 2px #0a0d12, 0 24px 60px #000c, 0 0 40px #19e0ff22;
+    border-radius:3px;
+  }
+  #hud { position:absolute; top:calc(50% - 9vw - 54px); left:50%; transform:translateX(-50%);
+    width:min(32vw,57vh); pointer-events:none; text-shadow:0 0 8px #19e0ff66, 0 1px 3px #0008; }
+  #hud .title { font-family:"Caveat",cursive; font-size:clamp(14px,1.5vw,22px);
+    font-weight:600; letter-spacing:.5px; color:#cdeefb; line-height:1.15; white-space:nowrap;
+    text-shadow:0 0 7px #19e0ff44, 0 1px 2px #0008; }
+  .spk { display:inline-block; color:#bfe9ff; text-shadow:0 0 8px #19e0ff; animation:tw 1.7s ease-in-out infinite; }
+  .spk.b { animation-delay:.8s; }
+  @keyframes tw { 0%,100%{opacity:.25; transform:scale(.8) rotate(0deg);} 50%{opacity:1; transform:scale(1.15) rotate(20deg);} }
+  #hud .bar { margin-top:8px; display:flex; gap:8px; flex-wrap:wrap; }
+  #hud .btn { pointer-events:auto; cursor:pointer; background:var(--panel);
+    border:1px solid #19e0ff44; color:var(--ink); padding:5px 14px;
+    font-size:clamp(10px,1vw,14px); font-weight:500; border-radius:8px; backdrop-filter:blur(4px); }
+  #hud .btn:hover { background:#19e0ff22; box-shadow:0 0 10px #19e0ff55; }
+  #hud .status { margin-left:auto; color:var(--accent); font-size:clamp(10px,1vw,13px); align-self:center; }
+  #dock { position:absolute; top:calc(50% + 9vw + 18px); left:50%; transform:translateX(-50%);
+    display:flex; gap:10px; align-items:center; }
+  .nspk { color:#bfe9ff; font-size:clamp(8px,.9vw,13px); text-shadow:0 0 7px #19e0ff;
+    animation:tw 1.8s ease-in-out infinite; pointer-events:none; }
+  .lnk { cursor:pointer; background:transparent; border:none; color:#aedcee;
+    padding:4px 4px; font-family:"Caveat",cursive; font-size:clamp(14px,1.5vw,22px);
+    font-weight:600; letter-spacing:.5px; position:relative; transition:color .15s; }
+  .lnk::after { content:""; position:absolute; left:2px; right:2px; bottom:-1px; height:2px;
+    background:#19e0ff; box-shadow:0 0 8px #19e0ff; transform:scaleX(0); transform-origin:center; transition:transform .18s; }
+  .lnk:hover { color:#fff; }
+  .lnk:hover::after { transform:scaleX(1); }
+</style>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="game" width="1280" height="720"></canvas>
+    <div id="hud">
+      <div class="title"><span class="nspk" style="animation-delay:.2s">✦</span> Hi! I'm Anh Lam — welcome to my page <span class="nspk" style="animation-delay:.8s">✦</span></div>
+    </div>
+    <div id="dock">
+      <span class="nspk" style="animation-delay:0s">✦</span>
+      <button class="lnk">About Me</button>
+      <span class="nspk" style="animation-delay:.9s">✦</span>
+      <button class="lnk">Projects</button>
+      <span class="nspk" style="animation-delay:.3s">✦</span>
+      <a class="lnk" href="https://github.com/Anhlam09" target="_blank" rel="noopener">GitHub ↗</a>
+      <span class="nspk" style="animation-delay:1.1s">✦</span>
+    </div>
+  </div>
+
+<script>
+// ===========================================================================
+// AnhWorld — procedural neon cyberpunk city (vanilla canvas).
+// Baked skyline (buildings, windows, neon signs, power lines, wet street),
+// animated rain, fog, flickering neon, drifting neon butterflies, haze moon.
+// ===========================================================================
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+ctx.imageSmoothingEnabled = false;
+const W = canvas.width, H = canvas.height;   // 1280 x 720
+
+// deterministic rng
+let _seed = 1337;
+function rng() { _seed = (_seed * 1664525 + 1013904223) >>> 0; return _seed / 4294967296; }
+function rr(a, b) { return a + (b - a) * rng(); }
+function pick(arr) { return arr[(rng() * arr.length) | 0]; }
+
+const NEON = [
+  [25,224,255],[255,47,176],[255,229,58],[57,255,136],[255,90,60],[178,107,255],[90,200,255],
+];
+const rgb = c => `${c[0]},${c[1]},${c[2]}`;
+
+// ---- baked city scene ------------------------------------------------------
+const scene = document.createElement("canvas");
+scene.width = W; scene.height = H;
+const g = scene.getContext("2d");
+g.imageSmoothingEnabled = false;
+
+let SIGNS = [];          // animated neon signs {x,y,w,h,c,ph,fsp}
+const HORIZON = H * 0.86; // street starts here
+
+// neat window grid; each building has one consistent tint (warm or cool)
+function windowsOn(bx, by, bw, bh, density, tint) {
+  const stepX = 10, stepY = 13, ww = 4, wh = 5;
+  const left = bx + 6;
+  for (let wy = by + 10; wy < by + bh - 8; wy += stepY) {
+    for (let wx = left; wx < bx + bw - 8; wx += stepX) {
+      if (rng() >= density) continue;          // mostly solid-black towers
+      const bright = rng() > 0.93;
+      const a = bright ? 0.5 : 0.26;
+      g.fillStyle = tint === "warm" ? `rgba(255,196,120,${a})` : `rgba(130,196,228,${a})`;
+      g.fillRect(wx, wy, ww, wh);
+    }
+  }
+}
+
+function neonSign(bx, by, bw) {
+  const c = pick(NEON);
+  const vertical = rng() > 0.4;
+  let x, y, w, h;
+  if (vertical) {
+    w = rr(6, 11); h = rr(34, 90);
+    x = bx + rr(4, bw - w - 4); y = by + rr(8, 40);
+  } else {
+    w = rr(26, bw - 8); h = rr(8, 14);
+    x = bx + rr(4, bw - w - 4); y = by + rr(10, 60);
+  }
+  // sign backing + bright core
+  g.fillStyle = "rgba(10,8,18,0.8)";
+  g.fillRect(x - 2, y - 2, w + 4, h + 4);
+  g.fillStyle = `rgb(${rgb(c)})`;
+  g.fillRect(x, y, w, h);
+  // faux characters (darker ticks carved into the glow)
+  g.fillStyle = "rgba(8,6,14,0.55)";
+  if (vertical) for (let cy = y + 3; cy < y + h - 3; cy += 8) g.fillRect(x + 1, cy, w - 2, 3);
+  else for (let cx = x + 3; cx < x + w - 3; cx += 7) g.fillRect(cx, y + 1, 3, h - 2);
+  SIGNS.push({ x: x + w / 2, y: y + h / 2, w, h, c, ph: rng() * 7, fsp: rr(3, 9) });
+}
+
+function buildingLayer(baseY, hMin, hMax, body, wDensity, warmBias, signChance, bwMin, bwMax) {
+  let x = -30;
+  while (x < W + 30) {
+    const bw = rr(bwMin, bwMax);
+    const bh = rr(hMin, hMax);
+    const by = baseY - bh;
+    // tower body
+    g.fillStyle = body;
+    g.fillRect(x, by, bw, bh + 40);
+    // subtle edge highlight (teal rim light)
+    g.fillStyle = "rgba(60,150,170,0.12)";
+    g.fillRect(x, by, 2, bh);
+    // rooftop bits
+    if (rng() > 0.5) { g.fillStyle = body; g.fillRect(x + bw*0.3, by - rr(8,26), 4, 26); }
+    if (rng() > 0.7) { g.fillStyle = "rgba(255,60,60,0.8)"; g.fillRect(x + bw*0.3, by - 10, 4, 4); } // aircraft light
+    const tint = rng() < warmBias ? "warm" : "cool";
+    windowsOn(x, by, bw, bh, wDensity, tint);
+    const signs = rng() < signChance ? (rng() > 0.6 ? 2 : 1) : 0;
+    for (let s = 0; s < signs; s++) neonSign(x, by, bw);
+    x += bw + rr(-2, 4);
+  }
+}
+
+function buildCity() {
+  SIGNS = [];
+  // sky gradient
+  const sky = g.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, "#15424f"); sky.addColorStop(0.4, "#123340");
+  sky.addColorStop(0.7, "#0e2430"); sky.addColorStop(1, "#0a151e");
+  g.fillStyle = sky; g.fillRect(0, 0, W, H);
+
+  // static starfield baked into the sky (buildings will cover the lower ones)
+  for (let i = 0; i < 260; i++) {
+    const sx = rng()*W, sy = rng()*H*0.62, b = rng();
+    g.fillStyle = `rgba(230,245,255,${0.12 + b*0.5})`;
+    const sz = b > 0.92 ? 2 : 1;
+    g.fillRect(sx, sy, sz, sz);
+  }
+
+  // hazy moon up high
+  const mx = W * 0.72, my = H * 0.16;
+  const mh = g.createRadialGradient(mx, my, 6, mx, my, 150);
+  mh.addColorStop(0, "rgba(150,235,255,0.35)"); mh.addColorStop(1, "rgba(120,200,235,0)");
+  g.fillStyle = mh; g.beginPath(); g.arc(mx, my, 150, 0, 7); g.fill();
+  g.fillStyle = "rgba(200,245,255,0.75)"; g.beginPath(); g.arc(mx, my, 34, 0, 7); g.fill();
+
+  // atmospheric haze bands for depth
+  for (let i = 0; i < 4; i++) {
+    g.fillStyle = `rgba(30,110,130,${0.06 - i*0.012})`;
+    g.fillRect(0, H*0.2 + i*70, W, 60);
+  }
+
+  // building depth layers (far -> near)
+  buildingLayer(HORIZON - 40, 150, 300, "rgba(8,22,27,0.95)", 0.03, 0.4, 0.12, 34, 64);
+  buildingLayer(HORIZON - 20, 220, 420, "#07151b",            0.045, 0.5, 0.28, 48, 92);
+  buildingLayer(HORIZON + 6,  300, 540, "#040b10",            0.06, 0.55, 0.5, 70, 130);
+
+  // power lines sagging across the mid sky
+  g.strokeStyle = "rgba(6,10,14,0.9)"; g.lineWidth = 2;
+  for (let i = 0; i < 5; i++) {
+    const y0 = rr(150, 300), sag = rr(20, 60);
+    g.beginPath(); g.moveTo(0, y0);
+    g.quadraticCurveTo(W/2, y0 + sag, W, y0 + rr(-20, 20)); g.stroke();
+  }
+
+  // wet street foreground
+  const st = g.createLinearGradient(0, HORIZON, 0, H);
+  st.addColorStop(0, "#0a1016"); st.addColorStop(1, "#05080c");
+  g.fillStyle = st; g.fillRect(0, HORIZON, W, H - HORIZON);
+  // neon reflections streaking down the wet asphalt
+  for (const s of SIGNS) {
+    if (s.y > HORIZON - 30) continue;
+    const rx = s.x + (s.x - W/2) * 0.04;
+    const grd = g.createLinearGradient(rx, HORIZON, rx, H);
+    grd.addColorStop(0, `rgba(${rgb(s.c)},0.16)`);
+    grd.addColorStop(1, `rgba(${rgb(s.c)},0)`);
+    g.fillStyle = grd;
+    g.fillRect(rx - s.w*0.7, HORIZON, s.w*1.4, H - HORIZON);
+  }
+  // a couple of street lamps / curb edge
+  g.fillStyle = "rgba(20,30,38,0.9)"; g.fillRect(0, HORIZON, W, 3);
+}
+
+// ---- neon jellyfish (drifting up through the rain) ------------------------
+const JELLY = ["150,255,214", "198,170,255", "255,190,150", "150,210,255", "255,180,210", "255,240,170"]; // pastel: mint, lavender, peach, sky, pink, butter
+function makeFly(c, x, y) {
+  return { c, x, y, ph:rng()*7, pph:rng()*7, sway:14+rng()*20, sp:14+rng()*16, size:13+rng()*10 };
+}
+let flies = [];
+function spawnFlies() {
+  flies = Array.from({length:6}, (_,i) =>
+    makeFly(JELLY[i % JELLY.length], 140 + i*(W-280)/5, 120 + rng()*(H-260)));
+}
+function updateFly(v, dt) {
+  const pulse = Math.max(0, Math.sin(t*2.0 + v.pph));   // contraction = propulsion
+  v.y -= (v.sp + pulse*v.sp*0.9) * dt;
+  if (v.y < -70) { v.y = H + 70; v.x = 120 + rng()*(W-240); }
+}
+function drawFly(v) {
+  const c = v.c;
+  const x = v.x + Math.sin(t*0.6 + v.ph) * v.sway;
+  const y = v.y;
+  const pulse = Math.sin(t*2.0 + v.pph);
+  const s = v.size;
+  const bw = s * (1 - 0.12*pulse);          // bell squishes as it pulses
+  const bh = s * (0.82 + 0.14*pulse);
+
+  // soft glow halo
+  ctx.save(); ctx.globalCompositeOperation = "lighter";
+  const gl = ctx.createRadialGradient(x, y, 0, x, y, s*2.6);
+  gl.addColorStop(0, `rgba(${c},0.22)`); gl.addColorStop(1, `rgba(${c},0)`);
+  ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(x, y, s*2.6, 0, 7); ctx.fill();
+  ctx.restore();
+
+  // trailing tentacles
+  ctx.strokeStyle = `rgba(${c},0.5)`; ctx.lineWidth = 1.5; ctx.lineCap = "round";
+  const n = 7;
+  for (let i = 0; i < n; i++) {
+    const tx = x - bw*0.8 + (i/(n-1))*bw*1.6;
+    const len = s*(1.5 + 0.6*Math.sin(i*1.7 + v.ph));
+    ctx.beginPath(); ctx.moveTo(tx, y + bh*0.5);
+    for (let k = 1; k <= 5; k++) {
+      const kk = k/5;
+      const wob = Math.sin(t*3 + v.ph + i + kk*5) * 5 * kk;
+      ctx.lineTo(tx + wob, y + bh*0.5 + len*kk);
+    }
+    ctx.stroke();
+  }
+  // thicker oral arms in the center
+  ctx.strokeStyle = `rgba(${c},0.8)`; ctx.lineWidth = 2.4;
+  for (let i = 0; i < 3; i++) {
+    const tx = x - 6 + i*6;
+    const wob = Math.sin(t*2.5 + v.ph + i) * 4;
+    ctx.beginPath(); ctx.moveTo(tx, y + bh*0.35);
+    ctx.quadraticCurveTo(tx + wob, y + bh*0.5 + s*0.6, tx - wob, y + bh*0.5 + s*0.95);
+    ctx.stroke();
+  }
+
+  // bell (dome)
+  const bg = ctx.createLinearGradient(x, y - bh, x, y + bh*0.5);
+  bg.addColorStop(0, `rgba(${c},0.95)`); bg.addColorStop(1, `rgba(${c},0.3)`);
+  ctx.fillStyle = bg;
+  ctx.beginPath();
+  ctx.ellipse(x, y, bw, bh, 0, Math.PI, 2*Math.PI);   // top dome
+  ctx.lineTo(x - bw, y);
+  ctx.closePath(); ctx.fill();
+  // rim + inner highlight
+  ctx.strokeStyle = `rgba(${c},0.95)`; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.ellipse(x, y, bw, bh, 0, Math.PI, 2*Math.PI); ctx.stroke();
+  ctx.fillStyle = "rgba(255,255,255,0.55)";
+  ctx.beginPath(); ctx.arc(x - bw*0.3, y - bh*0.45, 1.8, 0, 7); ctx.fill();
+}
+
+// ---- weather overlays ------------------------------------------------------
+const rain = Array.from({length:80}, () => ({ x:rng()*W, y:rng()*H, len:9+rng()*14, sp:380+rng()*280 }));
+// twinkling / sparkling stars (animated)
+const stars = Array.from({length:70}, () => ({ x:rng()*W, y:rng()*H*0.46, r:0.7+rng()*1.3, ph:rng()*7, sp:1.4+rng()*2.6, big:rng()>0.82 }));
+// shooting stars that streak across the sky now and then
+let shoots = [], nextShoot = 1.2;
+function updateShoots(dt) {
+  nextShoot -= dt;
+  if (nextShoot <= 0) {
+    nextShoot = 2.5 + rng()*4.5;
+    shoots.push({ x: rng()*W*0.55, y: rng()*H*0.3, vx: 240+rng()*200, vy: 80+rng()*70, life: 0, max: 1.1 });
+  }
+  for (const s of shoots) { s.life += dt; s.x += s.vx*dt; s.y += s.vy*dt; }
+  shoots = shoots.filter(s => s.life < s.max && s.x < W+60);
+}
+function drawShoots() {
+  ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.lineCap = "round";
+  for (const s of shoots) {
+    const a = Math.sin((s.life/s.max)*Math.PI);
+    const tx = s.x - s.vx*0.14, ty = s.y - s.vy*0.14;
+    const grd = ctx.createLinearGradient(s.x, s.y, tx, ty);
+    grd.addColorStop(0, `rgba(235,247,255,${0.9*a})`); grd.addColorStop(1, "rgba(235,247,255,0)");
+    ctx.strokeStyle = grd; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(tx, ty); ctx.stroke();
+    ctx.fillStyle = `rgba(255,255,255,${a})`;
+    ctx.beginPath(); ctx.arc(s.x, s.y, 1.8, 0, 7); ctx.fill();
+  }
+  ctx.restore();
+}
+const fogs = Array.from({length:6}, () => ({ x:rng()*W, y:360+rng()*320, sp:8+rng()*14, rx:160+rng()*150, ry:40+rng()*30, a:0.05+rng()*0.05, ph:rng()*7 }));
+const motes = Array.from({length:22}, () => ({ x:rng()*W, y:rng()*H, r:0.7+rng()*1.6, sp:6+rng()*16, drift:(rng()-0.5)*10, ph:rng()*7, c:pick(NEON) }));
+
+// vignette
+const overlay = document.createElement("canvas"); overlay.width = W; overlay.height = H;
+(function(){ const o = overlay.getContext("2d");
+  const v = o.createRadialGradient(W*0.5, H*0.46, H*0.3, W*0.5, H*0.5, H*0.98);
+  v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(0.6, "rgba(6,4,18,0.18)"); v.addColorStop(1, "rgba(2,1,10,0.55)");
+  o.fillStyle = v; o.fillRect(0,0,W,H);
+})();
+
+// ---- loop ------------------------------------------------------------------
+let running = true, t = 0, last = performance.now();
+
+function draw() {
+  ctx.drawImage(scene, 0, 0);
+
+  // sparkling stars (twinkle + a cross-sparkle on the bright ones)
+  ctx.save(); ctx.globalCompositeOperation = "lighter";
+  for (const s of stars) {
+    const tw = 0.25 + 0.75*Math.abs(Math.sin(t*s.sp + s.ph));
+    ctx.fillStyle = `rgba(225,245,255,${tw})`;
+    ctx.fillRect(s.x, s.y, s.r, s.r);
+    if (s.big) {
+      const L = 2.5 + tw*3.5;
+      ctx.strokeStyle = `rgba(205,240,255,${tw*0.75})`; ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(s.x-L, s.y+0.5); ctx.lineTo(s.x+L, s.y+0.5);
+      ctx.moveTo(s.x+0.5, s.y-L); ctx.lineTo(s.x+0.5, s.y+L);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+  drawShoots();
+
+  // flickering neon signs (glow halo + bright core)
+  ctx.save(); ctx.globalCompositeOperation = "lighter";
+  for (const s of SIGNS) {
+    const flick = Math.sin(s.ph + t*s.fsp) > -0.9 ? 1 : 0.4;
+    const pulse = 0.7 + 0.3*Math.sin(t*2 + s.ph);
+    const r = Math.max(s.w, s.h) * 1.1;
+    const gg = ctx.createRadialGradient(s.x, s.y, 1, s.x, s.y, r);
+    gg.addColorStop(0, `rgba(${rgb(s.c)},${0.24*flick*pulse})`);
+    gg.addColorStop(1, `rgba(${rgb(s.c)},0)`);
+    ctx.fillStyle = gg; ctx.beginPath(); ctx.arc(s.x, s.y, r, 0, 7); ctx.fill();
+    ctx.globalAlpha = 0.85*flick;
+    ctx.fillStyle = `rgb(${rgb(s.c)})`; ctx.fillRect(s.x - s.w/2, s.y - s.h/2, s.w, s.h);
+    ctx.globalAlpha = 1;
+  }
+  ctx.restore();
+
+  // neon butterflies
+  for (const v of [...flies].sort((a,b)=>a.y-b.y)) drawFly(v);
+
+  // neon rain
+  ctx.save(); ctx.globalCompositeOperation = "lighter";
+  ctx.strokeStyle = "rgba(150,230,255,0.12)"; ctx.lineWidth = 1;
+  for (const r of rain) {
+    const y = ((r.y + t*r.sp) % (H+40)) - 20;
+    const x = (r.x + y*0.22) % W;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x-3, y-r.len); ctx.stroke();
+  }
+  ctx.restore();
+
+  // drifting fog
+  for (const f of fogs) {
+    const x = ((f.x + t*f.sp) % (W + f.rx*2)) - f.rx;
+    const y = f.y + Math.sin(t*0.3 + f.ph)*10;
+    const gr = ctx.createRadialGradient(x, y, 0, x, y, f.rx);
+    gr.addColorStop(0, `rgba(120,200,235,${f.a})`); gr.addColorStop(1, "rgba(120,200,235,0)");
+    ctx.save(); ctx.translate(x,y); ctx.scale(1, f.ry/f.rx); ctx.translate(-x,-y);
+    ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, y, f.rx, 0, 7); ctx.fill(); ctx.restore();
+  }
+
+  // vignette
+  ctx.drawImage(overlay, 0, 0);
+
+  // soft dreamy bloom to gently lift + soften the whole frame
+  ctx.save(); ctx.globalCompositeOperation = "soft-light";
+  ctx.fillStyle = "rgba(185,215,240,0.14)"; ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+
+  // floating neon motes
+  ctx.save(); ctx.globalCompositeOperation = "lighter";
+  for (const m of motes) {
+    const y = ((m.y - t*m.sp) % (H+20) + (H+20)) % (H+20);
+    const x = m.x + Math.sin(t*0.6 + m.ph)*m.drift;
+    const tw = 0.25 + 0.75*Math.abs(Math.sin(t*2 + m.ph));
+    const gg = ctx.createRadialGradient(x, y, 0, x, y, m.r*4);
+    gg.addColorStop(0, `rgba(${rgb(m.c)},${0.5*tw})`); gg.addColorStop(1, `rgba(${rgb(m.c)},0)`);
+    ctx.fillStyle = gg; ctx.beginPath(); ctx.arc(x, y, m.r*4, 0, 7); ctx.fill();
+  }
+  ctx.restore();
+}
+
+function frame(now) {
+  const dt = Math.min(0.05, (now - last)/1000); last = now;
+  if (running) { t += dt; for (const v of flies) updateFly(v, dt); updateShoots(dt); draw(); }
+  requestAnimationFrame(frame);
+}
+
+buildCity(); spawnFlies(); requestAnimationFrame(frame);
+
+const pauseBtn = document.getElementById("btn-pause");
+if (pauseBtn) pauseBtn.addEventListener("click", (e) => {
+  running = !running; e.target.textContent = running ? "Pause" : "Resume";
+  last = performance.now();
+});
+</script>
+</body>
+</html>
