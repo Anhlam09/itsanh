@@ -351,7 +351,7 @@ function draw() {
   const bump = cyc < 4 ? Math.sin((cyc/4)*Math.PI) : 0;
   if (bump > 0.01) {
     for (const w of EXTRA) {
-      ctx.fillStyle = w.warm ? `rgba(255,196,120,${0.5*bump})` : `rgba(130,196,228,${0.5*bump})`;
+      ctx.fillStyle = w.warm ? `rgba(255,196,120,${0.28*bump})` : `rgba(130,196,228,${0.28*bump})`;
       ctx.fillRect(w.x, w.y, 4, 5);
     }
   }
