@@ -108,7 +108,7 @@ function windowsOn(bx, by, bw, bh, density, tint, collect) {
   for (let wy = by + 10; wy < by + bh - 8; wy += stepY) {
     for (let wx = left; wx < bx + bw - 8; wx += stepX) {
       if (rng() >= density) {                  // mostly solid-black towers
-        if (collect && rng() < 0.1) EXTRA.push({ x:wx, y:wy, warm: tint==="warm" });
+        if (collect && rng() < 0.05) EXTRA.push({ x:wx, y:wy, warm: tint==="warm" });
         continue;
       }
       const bright = rng() > 0.93;
@@ -346,8 +346,8 @@ let running = true, t = 0, last = performance.now();
 function draw() {
   ctx.drawImage(scene, 0, 0);
 
-  // bottom-building windows light up in a wave every ~12 seconds
-  const cyc = t % 12;
+  // bottom-building windows light up in a wave every ~15 seconds
+  const cyc = t % 15;
   const bump = cyc < 4 ? Math.sin((cyc/4)*Math.PI) : 0;
   if (bump > 0.01) {
     for (const w of EXTRA) {
