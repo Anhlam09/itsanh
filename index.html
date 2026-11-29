@@ -296,7 +296,7 @@ function drawFly(v) {
 }
 
 // ---- weather overlays ------------------------------------------------------
-const rain = Array.from({length:80}, () => ({ x:rng()*W, y:rng()*H, len:9+rng()*14, sp:380+rng()*280 }));
+const rain = Array.from({length:38}, () => ({ x:rng()*W, y:rng()*H, len:8+rng()*12, sp:360+rng()*240 }));
 // twinkling / sparkling stars (animated)
 const stars = Array.from({length:70}, () => ({ x:rng()*W, y:rng()*H*0.46, r:0.7+rng()*1.3, ph:rng()*7, sp:1.4+rng()*2.6, big:rng()>0.82 }));
 // shooting stars that streak across the sky now and then
@@ -393,7 +393,7 @@ function draw() {
 
   // neon rain
   ctx.save(); ctx.globalCompositeOperation = "lighter";
-  ctx.strokeStyle = "rgba(150,230,255,0.12)"; ctx.lineWidth = 1;
+  ctx.strokeStyle = "rgba(150,230,255,0.09)"; ctx.lineWidth = 1;
   for (const r of rain) {
     const y = ((r.y + t*r.sp) % (H+40)) - 20;
     const x = (r.x + y*0.22) % W;
