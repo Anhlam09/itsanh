@@ -108,7 +108,7 @@ function windowsOn(bx, by, bw, bh, density, tint, collect) {
   for (let wy = by + 10; wy < by + bh - 8; wy += stepY) {
     for (let wx = left; wx < bx + bw - 8; wx += stepX) {
       if (rng() >= density) {                  // mostly solid-black towers
-        if (collect && rng() < 0.3) EXTRA.push({ x:wx, y:wy, warm: tint==="warm" });
+        if (collect && rng() < 0.1) EXTRA.push({ x:wx, y:wy, warm: tint==="warm" });
         continue;
       }
       const bright = rng() > 0.93;
