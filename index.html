@@ -232,8 +232,10 @@ function makeFly(c, x, y) {
 }
 let flies = [];
 function spawnFlies() {
-  flies = Array.from({length:6}, (_,i) =>
-    makeFly(JELLY[i % JELLY.length], 140 + i*(W-280)/5, 120 + rng()*(H-260)));
+  // spread across the whole height (some start below screen) so they're staggered,
+  // never rising in sync
+  flies = Array.from({length:5}, (_,i) =>
+    makeFly(JELLY[i % JELLY.length], 120 + rng()*(W-240), rng()*(H*1.7) - H*0.35));
 }
 function updateFly(v, dt) {
   const pulse = Math.max(0, Math.sin(t*1.2 + v.pph));   // contraction = propulsion
