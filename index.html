@@ -98,15 +98,19 @@ const g = scene.getContext("2d");
 g.imageSmoothingEnabled = false;
 
 let SIGNS = [];          // animated neon signs {x,y,w,h,c,ph,fsp}
+let EXTRA = [];          // bottom-building windows that light up periodically
 const HORIZON = H * 0.86; // street starts here
 
 // neat window grid; each building has one consistent tint (warm or cool)
-function windowsOn(bx, by, bw, bh, density, tint) {
+function windowsOn(bx, by, bw, bh, density, tint, collect) {
   const stepX = 10, stepY = 13, ww = 4, wh = 5;
   const left = bx + 6;
   for (let wy = by + 10; wy < by + bh - 8; wy += stepY) {
     for (let wx = left; wx < bx + bw - 8; wx += stepX) {
-      if (rng() >= density) continue;          // mostly solid-black towers
+      if (rng() >= density) {                  // mostly solid-black towers
+        if (collect && rng() < 0.3) EXTRA.push({ x:wx, y:wy, warm: tint==="warm" });
+        continue;
+      }
       const bright = rng() > 0.93;
       const a = bright ? 0.5 : 0.26;
       g.fillStyle = tint === "warm" ? `rgba(255,196,120,${a})` : `rgba(130,196,228,${a})`;
@@ -138,7 +142,7 @@ function neonSign(bx, by, bw) {
   SIGNS.push({ x: x + w / 2, y: y + h / 2, w, h, c, ph: rng() * 7, fsp: rr(3, 9) });
 }
 
-function buildingLayer(baseY, hMin, hMax, body, wDensity, warmBias, signChance, bwMin, bwMax) {
+function buildingLayer(baseY, hMin, hMax, body, wDensity, warmBias, signChance, bwMin, bwMax, collect) {
   let x = -30;
   while (x < W + 30) {
     const bw = rr(bwMin, bwMax);
@@ -154,7 +158,7 @@ function buildingLayer(baseY, hMin, hMax, body, wDensity, warmBias, signChance, 
     if (rng() > 0.5) { g.fillStyle = body; g.fillRect(x + bw*0.3, by - rr(8,26), 4, 26); }
     if (rng() > 0.7) { g.fillStyle = "rgba(255,60,60,0.8)"; g.fillRect(x + bw*0.3, by - 10, 4, 4); } // aircraft light
     const tint = rng() < warmBias ? "warm" : "cool";
-    windowsOn(x, by, bw, bh, wDensity, tint);
+    windowsOn(x, by, bw, bh, wDensity, tint, collect);
     const signs = rng() < signChance ? (rng() > 0.6 ? 2 : 1) : 0;
     for (let s = 0; s < signs; s++) neonSign(x, by, bw);
     x += bw + rr(-2, 4);
@@ -162,11 +166,11 @@ function buildingLayer(baseY, hMin, hMax, body, wDensity, warmBias, signChance, 
 }
 
 function buildCity() {
-  SIGNS = [];
+  SIGNS = []; EXTRA = [];
   // sky gradient
   const sky = g.createLinearGradient(0, 0, 0, H);
-  sky.addColorStop(0, "#15424f"); sky.addColorStop(0.4, "#123340");
-  sky.addColorStop(0.7, "#0e2430"); sky.addColorStop(1, "#0a151e");
+  sky.addColorStop(0, "#0c2c36"); sky.addColorStop(0.4, "#0a222c");
+  sky.addColorStop(0.7, "#081721"); sky.addColorStop(1, "#050c13");
   g.fillStyle = sky; g.fillRect(0, 0, W, H);
 
   // static starfield baked into the sky (buildings will cover the lower ones)
@@ -191,9 +195,9 @@ function buildCity() {
   }
 
   // building depth layers (far -> near)
-  buildingLayer(HORIZON - 40, 150, 300, "rgba(8,22,27,0.95)", 0.03, 0.4, 0.12, 34, 64);
-  buildingLayer(HORIZON - 20, 220, 420, "#07151b",            0.045, 0.5, 0.28, 48, 92);
-  buildingLayer(HORIZON + 6,  300, 540, "#040b10",            0.06, 0.55, 0.5, 70, 130);
+  buildingLayer(HORIZON - 40, 150, 300, "rgba(6,18,22,0.95)", 0.025, 0.4, 0.12, 34, 64, false);
+  buildingLayer(HORIZON - 20, 220, 420, "#06121a",            0.035, 0.5, 0.28, 48, 92, false);
+  buildingLayer(HORIZON + 6,  300, 540, "#030a0f",            0.05, 0.55, 0.5, 70, 130, true);
 
   // power lines sagging across the mid sky
   g.strokeStyle = "rgba(6,10,14,0.9)"; g.lineWidth = 2;
@@ -224,7 +228,7 @@ function buildCity() {
 // ---- neon jellyfish (drifting up through the rain) ------------------------
 const JELLY = ["150,255,214", "198,170,255", "255,190,150", "150,210,255", "255,180,210", "255,240,170"]; // pastel: mint, lavender, peach, sky, pink, butter
 function makeFly(c, x, y) {
-  return { c, x, y, ph:rng()*7, pph:rng()*7, sway:14+rng()*20, sp:14+rng()*16, size:13+rng()*10 };
+  return { c, x, y, ph:rng()*7, pph:rng()*7, sway:14+rng()*20, sp:6+rng()*7, size:13+rng()*10 };
 }
 let flies = [];
 function spawnFlies() {
@@ -232,7 +236,7 @@ function spawnFlies() {
     makeFly(JELLY[i % JELLY.length], 140 + i*(W-280)/5, 120 + rng()*(H-260)));
 }
 function updateFly(v, dt) {
-  const pulse = Math.max(0, Math.sin(t*2.0 + v.pph));   // contraction = propulsion
+  const pulse = Math.max(0, Math.sin(t*1.2 + v.pph));   // contraction = propulsion
   v.y -= (v.sp + pulse*v.sp*0.9) * dt;
   if (v.y < -70) { v.y = H + 70; v.x = 120 + rng()*(W-240); }
 }
@@ -240,7 +244,7 @@ function drawFly(v) {
   const c = v.c;
   const x = v.x + Math.sin(t*0.6 + v.ph) * v.sway;
   const y = v.y;
-  const pulse = Math.sin(t*2.0 + v.pph);
+  const pulse = Math.sin(t*1.2 + v.pph);
   const s = v.size;
   const bw = s * (1 - 0.12*pulse);          // bell squishes as it pulses
   const bh = s * (0.82 + 0.14*pulse);
@@ -296,19 +300,22 @@ const rain = Array.from({length:80}, () => ({ x:rng()*W, y:rng()*H, len:9+rng()*
 // twinkling / sparkling stars (animated)
 const stars = Array.from({length:70}, () => ({ x:rng()*W, y:rng()*H*0.46, r:0.7+rng()*1.3, ph:rng()*7, sp:1.4+rng()*2.6, big:rng()>0.82 }));
 // shooting stars that streak across the sky now and then
-let shoots = [], nextShoot = 1.2;
+let shoots = [], nextShoot = 3;
 function updateShoots(dt) {
   nextShoot -= dt;
   if (nextShoot <= 0) {
-    nextShoot = 2.5 + rng()*4.5;
-    shoots.push({ x: rng()*W*0.55, y: rng()*H*0.3, vx: 240+rng()*200, vy: 80+rng()*70, life: 0, max: 1.1 });
+    nextShoot = 5 + rng()*5;                    // a burst every 5–10s
+    const n = 2 + (rng() < 0.5 ? 1 : 0);        // 2 or 3 at once
+    for (let i = 0; i < n; i++)
+      shoots.push({ x: rng()*W*0.6, y: rng()*H*0.28, vx: 240+rng()*200, vy: 80+rng()*70, life: -i*0.22, max: 1.1 });
   }
-  for (const s of shoots) { s.life += dt; s.x += s.vx*dt; s.y += s.vy*dt; }
+  for (const s of shoots) { s.life += dt; if (s.life > 0) { s.x += s.vx*dt; s.y += s.vy*dt; } }
   shoots = shoots.filter(s => s.life < s.max && s.x < W+60);
 }
 function drawShoots() {
   ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.lineCap = "round";
   for (const s of shoots) {
+    if (s.life <= 0) continue;
     const a = Math.sin((s.life/s.max)*Math.PI);
     const tx = s.x - s.vx*0.14, ty = s.y - s.vy*0.14;
     const grd = ctx.createLinearGradient(s.x, s.y, tx, ty);
@@ -327,7 +334,7 @@ const motes = Array.from({length:22}, () => ({ x:rng()*W, y:rng()*H, r:0.7+rng()
 const overlay = document.createElement("canvas"); overlay.width = W; overlay.height = H;
 (function(){ const o = overlay.getContext("2d");
   const v = o.createRadialGradient(W*0.5, H*0.46, H*0.3, W*0.5, H*0.5, H*0.98);
-  v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(0.6, "rgba(6,4,18,0.18)"); v.addColorStop(1, "rgba(2,1,10,0.55)");
+  v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(0.55, "rgba(4,3,12,0.42)"); v.addColorStop(1, "rgba(1,1,7,0.9)");
   o.fillStyle = v; o.fillRect(0,0,W,H);
 })();
 
@@ -336,6 +343,16 @@ let running = true, t = 0, last = performance.now();
 
 function draw() {
   ctx.drawImage(scene, 0, 0);
+
+  // bottom-building windows light up in a wave every ~12 seconds
+  const cyc = t % 12;
+  const bump = cyc < 4 ? Math.sin((cyc/4)*Math.PI) : 0;
+  if (bump > 0.01) {
+    for (const w of EXTRA) {
+      ctx.fillStyle = w.warm ? `rgba(255,196,120,${0.5*bump})` : `rgba(130,196,228,${0.5*bump})`;
+      ctx.fillRect(w.x, w.y, 4, 5);
+    }
+  }
 
   // sparkling stars (twinkle + a cross-sparkle on the bright ones)
   ctx.save(); ctx.globalCompositeOperation = "lighter";
@@ -399,7 +416,7 @@ function draw() {
 
   // soft dreamy bloom to gently lift + soften the whole frame
   ctx.save(); ctx.globalCompositeOperation = "soft-light";
-  ctx.fillStyle = "rgba(185,215,240,0.14)"; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = "rgba(150,185,215,0.06)"; ctx.fillRect(0, 0, W, H);
   ctx.restore();
 
   // floating neon motes
